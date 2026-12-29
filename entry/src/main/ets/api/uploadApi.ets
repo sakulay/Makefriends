@@ -5,7 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Result } from '../utils/Result'
 import { ErrorContants } from '../common/ErrorContants';
 import { common } from '@kit.AbilityKit';
-import fs from '@ohos.file.fs';
+import { fileIo } from '@kit.CoreFileKit';
 import { Get } from '../utils/request';
 
 export class Upload {
@@ -24,13 +24,16 @@ export class Upload {
     this.del = del;
   }
 }
-export function upload(file: string, context: common.UIAbilityContext): Promise<Upload> {
+export async function upload(file: string, context: common.UIAbilityContext): Promise<Upload> {
   const cacheDir = context.cacheDir
-  const resFile = fs.openSync(file, fs.OpenMode.READ_ONLY)
-  let newPath = cacheDir + "/" + resFile.name;
-  fs.copyFileSync(resFile.fd, newPath)
-  let realUri = "internal://cache/" + resFile.name;
-  console.log("realUri: " + realUri)
+  const resFile: fileIo.File = await fileIo.open(file, fileIo.OpenMode.READ_ONLY)
+  let newPath: string
+  try {
+    newPath = cacheDir + "/" + resFile.name
+    await fileIo.copyFile(resFile.fd, newPath)
+  } finally {
+    await fileIo.close(resFile)
+  }
   const mutiFormData: Array<http.MultiFormData>  =   [
     {
       name: 'image',
