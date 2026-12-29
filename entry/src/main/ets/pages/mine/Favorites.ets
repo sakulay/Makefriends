@@ -1,4 +1,4 @@
-import { PostModel } from '../../api/postApi';
+import { PostRecordDataSource, PostRecordItem } from '../../model/PostRecordDataSource';
 import { getFavoritesPage, deleteFavorites } from '../../api/favoritesApi';
 import { getStudentId } from '../../utils/utils';
 import { Loading } from '../components/Loading';
@@ -9,7 +9,8 @@ import { myloading } from './BrowseRecord';
 @Entry
 @Component
 struct Favorites {
-  @State records: PostModel[] = [];
+  private records: PostRecordDataSource = new PostRecordDataSource();
+  @State isEmpty: boolean = true;
   @State loading: boolean = false;
   @State pageNum: number = 1;
   @State pageSize: number = 10;
@@ -45,10 +46,10 @@ struct Favorites {
       });
       
       if (this.pageNum === 1) {
-        this.records = result.list;
-      } else {
-        this.records = this.records.concat(result.list);
+        this.records.clear();
       }
+      this.records.append(result.list);
+      this.isEmpty = this.records.totalCount() === 0;
       
       this.hasMore = result.list.length === this.pageSize;
       if (this.hasMore) {
@@ -65,7 +66,8 @@ struct Favorites {
   async handleDelete(postId: string) {
     try {
       await deleteFavorites(getStudentId(), postId);
-      this.records = this.records.filter(record => record.id !== Number(postId));
+      this.records.remove(Number(postId));
+      this.isEmpty = this.records.totalCount() === 0;
     } catch (error) {
       console.error('删除收藏记录失败:', error);
     }
@@ -77,7 +79,8 @@ struct Favorites {
     console.log('刷新数据')
     this.pageNum = 1
     this.hasMore = true
-    this.records = []
+    this.records.clear()
+    this.isEmpty = true
     this.isRefreshing = true
     await this.loadData()
   }
@@ -107,15 +110,15 @@ struct Favorites {
         .alignItems(VerticalAlign.Center)
 
         Stack({alignContent: Alignment.Top}) {
-          if(this.records.length == 0 && !this.isRefreshing) {
+          if(this.isEmpty && !this.isRefreshing) {
             EmptyPage()
           } else {
             List() {
-              ForEach(this.records, (record: PostModel) => {
+              LazyForEach(this.records, (record: PostRecordItem) => {
                 ListItem() {
                   Row() {
-                    if(record.imageList.length != 0) {
-                      Image(record.imageList[0].imageUrl)
+                    if(record.post.imageList.length != 0) {
+                      Image(record.post.imageList[0].imageUrl)
                         .width(60)
                         .height(60)
                         .borderRadius(6)
@@ -123,7 +126,7 @@ struct Favorites {
                         .objectFit(ImageFit.Cover)
                     }
                     Column() {
-                      Text(record.title)
+                      Text(record.post.title)
                         .fontSize(15)
                         .fontWeight(FontWeight.Medium)
                         .margin({ bottom: 4 })
@@ -132,7 +135,7 @@ struct Favorites {
                         .width('100%')
                         .textAlign(TextAlign.Start)
 
-                      Text(record.content)
+                      Text(record.post.content)
                         .fontSize(13)
                         .fontColor('#666')
                         .maxLines(2)
@@ -142,14 +145,14 @@ struct Favorites {
                         .textAlign(TextAlign.Start)
 
                       Row() {
-                        Text(record.createTime)
+                        Text(record.post.createTime)
                           .fontSize(12)
                           .fontColor('#999')
                         Blank()
                         Image($r('app.media.ic_delete'))
                           .width(16)
                           .height(16)
-                          .onClick(() => this.handleDelete(record.id.toString()))
+                          .onClick(() => this.handleDelete(record.post.id.toString()))
                       }
                       .width('100%')
                       .justifyContent(FlexAlign.SpaceBetween)
@@ -164,12 +167,12 @@ struct Favorites {
                   .onClick(() => {
                     router.pushUrl({
                       url: 'pages/post/PostPage',
-                      params: record
+                      params: record.post
                     }, router.RouterMode.Standard)
                   })
                 }
                 .margin({ top: 4, bottom: 4 })
-              })
+              }, (record: PostRecordItem) => record.key)
               if(this.loading && !this.isRefreshing) {
                 ListItem() {
                   myloading()

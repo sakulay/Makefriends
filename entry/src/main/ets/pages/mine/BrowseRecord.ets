@@ -1,7 +1,7 @@
 import { AppPostBrowseRecord } from '../../model/AppPostBrowseRecord';
 import { getBrowseRecordPage, deleteBrowseRecords } from '../../api/browseRecordApi';
 import { getStudentId } from '../../utils/utils';
-import { PostModel } from '../../api/postApi';
+import { PostRecordDataSource, PostRecordItem } from '../../model/PostRecordDataSource';
 import { Loading } from '../components/Loading';
 import { router } from '@kit.ArkUI';
 import { EmptyPage } from '../components/EmptyPage';
@@ -26,7 +26,7 @@ export function myloading() {
 struct BrowseRecord {
   @State isRefreshing: boolean = false;
   private LOG = "[BrowseRecord]"
-  @State records: PostModel[] = [];
+  private records: PostRecordDataSource = new PostRecordDataSource();
   @State loading: boolean = false;
   @State pageNum: number = 1;
   @State pageSize: number = 10;
@@ -61,10 +61,9 @@ struct BrowseRecord {
       });
       
       if (this.pageNum === 1) {
-        this.records = result.list;
-      } else {
-        this.records = this.records.concat(result.list);
+        this.records.clear();
       }
+      this.records.append(result.list);
       
       this.hasMore = result.list.length === this.pageSize;
       if (this.hasMore) {
@@ -81,7 +80,7 @@ struct BrowseRecord {
   async handleDelete(viewerId: string, postId: string) {
     try {
       await deleteBrowseRecords(viewerId, postId);
-      this.records = this.records.filter(record => record.id !== Number(postId));
+      this.records.remove(Number(postId));
     } catch (error) {
       console.error('删除浏览记录失败:', error);
     }
@@ -93,7 +92,7 @@ struct BrowseRecord {
     console.log('刷新数据')
     this.pageNum = 1
     this.hasMore = true
-    this.records = []
+    this.records.clear()
     this.isRefreshing = true
     await this.loadData()
   }
@@ -126,11 +125,11 @@ struct BrowseRecord {
 
         Stack({alignContent: Alignment.Top}) {
           List() {
-            ForEach(this.records, (record: PostModel) => {
+            LazyForEach(this.records, (record: PostRecordItem) => {
               ListItem() {
                 Row() {
-                  if(record.imageList.length != 0) {
-                    Image(record.imageList[0].imageUrl)
+                  if(record.post.imageList.length != 0) {
+                    Image(record.post.imageList[0].imageUrl)
                       .width(60)
                       .height(60)
                       .borderRadius(6)
@@ -138,7 +137,7 @@ struct BrowseRecord {
                       .objectFit(ImageFit.Cover)
                   }
                   Column() {
-                    Text(record.title)
+                    Text(record.post.title)
                       .fontSize(15)
                       .fontWeight(FontWeight.Medium)
                       .margin({ bottom: 4 })
@@ -147,7 +146,7 @@ struct BrowseRecord {
                       .width('100%')
                       .textAlign(TextAlign.Start)
 
-                    Text(record.content)
+                    Text(record.post.content)
                       .fontSize(13)
                       .fontColor('#666')
                       .maxLines(2)
@@ -157,14 +156,14 @@ struct BrowseRecord {
                       .textAlign(TextAlign.Start)
 
                     Row() {
-                      Text(record.createTime)
+                      Text(record.post.createTime)
                         .fontSize(12)
                         .fontColor('#999')
                       Blank()
                       Image($r('app.media.ic_delete'))
                         .width(16)
                         .height(16)
-                        .onClick(() => this.handleDelete(getStudentId(), record.id.toString()))
+                        .onClick(() => this.handleDelete(getStudentId(), record.post.id.toString()))
                     }
                     .width('100%')
                     .justifyContent(FlexAlign.SpaceBetween)
@@ -181,10 +180,10 @@ struct BrowseRecord {
               .onClick(() => {
                 router.pushUrl({
                   url: 'pages/post/PostPage',
-                  params: record
+                  params: record.post
                 }, router.RouterMode.Standard)
               })
-            })
+            }, (record: PostRecordItem) => record.key)
             if(this.loading && !this.isRefreshing) {
               ListItem() {
                 myloading()
